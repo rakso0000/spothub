@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spot-Hub — Карта мест для катания (Яндекс Карты)</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Подключаем API Яндекс Карт -->
+    <script src="https://api-maps.yandex.ru/2.1/?apikey=73f05a93-822f-432e-8d6c-6d8497e0fce6&lang=ru_RU" type="text/javascript"></script>
+</head>
+<body>
+
+    <header class="top-bar">
+        <div class="logo">🛹 Spot-Hub</div>
+        <div class="filters">
+            <select id="typeFilter">
+                <option value="all">Все объекты</option>
+                <option value="rail">Перила</option>
+                <option value="stairs">Ступени</option>
+                <option value="bank">Подкат</option>
+                <option value="flat">Флэт (ровный асфальт)</option>
+                <option value="shop">🔧 Магазины запчастей</option>
+            </select>
+
+            <label class="checkbox-label">
+                <input type="checkbox" id="beginnerFilter">
+                Только для новичков
+            </label>
+        </div>
+        <button id="addSpotBtn" class="btn-primary">+ Добавить место</button>
+    </header>
+
+    <div id="addModeBanner" class="banner hidden">
+        Кликните в любое место на карте, чтобы поставить точку!
+        <button id="cancelAddBtn">Отмена</button>
+    </div>
+
+    <div id="map"></div>
+
+    <aside id="spotSidebar" class="sidebar hidden">
+        <button id="closeSidebar" class="close-btn">&times;</button>
+        <div id="spotContent"></div>
+    </aside>
+
+    <div id="addModal" class="modal hidden">
+        <div class="modal-content">
+            <h2>Добавить новое место</h2>
+            <form id="newSpotForm">
+                <label>Название места:</label>
+                <input type="text" id="spotTitle" placeholder="Например: Спот у памятника" required>
+
+                <label>Тип препятствия:</label>
+                <select id="spotType">
+                    <option value="rail">Перила</option>
+                    <option value="stairs">Ступени</option>
+                    <option value="bank">Подкат</option>
+                    <option value="flat">Флэт</option>
+                </select>
+
+                <label>Подходит для новичков?</label>
+                <select id="spotBeginner">
+                    <option value="yes">Да, отлично для новичков</option>
+                    <option value="medium">Средне (нужен базовый опыт)</option>
+                    <option value="no">Нет, только для опытных</option>
+                </select>
+
+                <label>Описание покрытия и особенностей:</label>
+                <textarea id="spotDesc" rows="3" placeholder="Гладкий бетон, вечером мало людей..." required></textarea>
+
+                <label>Прикрепить фото:</label>
+                <input type="file" id="spotPhoto" accept="image/*">
+
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary">Сохранить на карту</button>
+                    <button type="button" id="closeModalBtn" class="btn-secondary">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
