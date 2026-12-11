@@ -1,12 +1,13 @@
 # SpotHub
 
-Веб-платформа с интерактивной картой для скейтеров, самокатчиков, роллеров и BMX-райдеров: споты с оценками безопасности, чат и статус «Я здесь».
+Веб-платформа с интерактивной картой для скейтеров, самокатчиков, роллеров и BMX-райдеров: споты с оценками безопасности, чат, статус «Я здесь», клипы (как в TikTok), профили и новости.
 
 ## Структура
 
 - `backend/` — API на Go (chi, PostgreSQL + PostGIS, WebSocket)
 - `frontend/` — клиент (HTML, CSS, JS, Яндекс.Карты)
 - `docs/` — документация API (`api.md`, `websocket.md`)
+- `uploads/` — видео клипов и аватары (не в Git)
 
 ## Запуск бэкенда
 
@@ -24,9 +25,35 @@
 Откройте `frontend/` через локальный сервер, а не двойным кликом по файлу (иначе браузер блокирует запросы к API). Например:
 
     cd frontend
-    python3 -m http.server 5500
+    python3 -m http.server 5501
 
-Страница откроется на `http://localhost:5500`. Бэкенд разрешает запросы с `localhost` и `127.0.0.1` на любом порту.
+Страница откроется на `http://localhost:5501/index.html`. Бэкенд разрешает запросы с `localhost` и `127.0.0.1` на любом порту.
+
+> Если порт 5501 занят, возьмите другой: `python3 -m http.server 5502` (и открывайте `http://localhost:5502`). Найти и убить процесс на порту: `lsof -i :5501` → `kill -9 <PID>`.
+
+## Тестовые аккаунты
+
+Зарегистрируйте пользователей через кнопку «Войти → Создать аккаунт» на главной или через API:
+
+    curl -X POST localhost:8080/api/auth/register \
+      -H "Content-Type: application/json" \
+      -d '{"nickname":"rider","email":"rider@test.ru","password":"rider12345"}'
+
+    curl -X POST localhost:8080/api/auth/register \
+      -H "Content-Type: application/json" \
+      -d '{"nickname":"admin","email":"admin@test.ru","password":"admin12345"}'
+
+Сделать `admin` модератором:
+
+    docker compose exec db psql -U spothub -d spothub -c "UPDATE users SET is_moderator=true WHERE email='admin@test.ru';"
+
+## Возможности
+
+- **Карта:** споты с оценками (покрытие, освещение, охрана), фильтр по видам спорта, «Я здесь», чат спота (WebSocket).
+- **Клипы:** загрузка видео (mp4/webm/mov, до 200 МБ), лента с лайками, комментариями, кастомным фуллскрином, звуком и перемоткой. Привязка к споту, дата ставится автоматически.
+- **Профили:** аватар, отображаемое имя, био, город, виды спорта, уровень. Счётчики клипов и спотов.
+- **Новости:** публикация, редактирование и удаление модераторами.
+- **Модерация:** жалобы, скрытие спотов/сообщений, бан и мьют со сроком (1/7/30 дней или навсегда).
 
 ## Полезные команды для разработки
 
@@ -39,6 +66,38 @@
     docker compose exec db psql -U spothub -d spothub -c "UPDATE users SET is_moderator=true WHERE email='you@example.com';"
 
 Логи API: `docker compose logs -f api`
+
+## Загрузка клипа через curl
+
+1. Получить токен:
+
+       curl -s -X POST localhost:8080/api/auth/login \
+         -H "Content-Type: application/json" \
+         -d '{"email":"rider@test.ru","password":"rider12345"}'
+
+2. Загрузить видео (замените `ТОКЕН` и путь к файлу):
+
+       curl -X POST localhost:8080/api/clips/upload \
+         -H "Authorization: Bearer ТОКЕН" \
+         -F "video=@/path/to/clip.mp4" \
+         -F "title=Мой трюк" \
+         -F "spot_id=1"
+
+> `spot_id` и `title` — необязательные. Если не указать спот, клип загрузится без привязки.
+
+## Наказания (бан/мьют)
+
+Только для модераторов. Нужен токен модератора.
+
+    # Замутить на 1 день (type: ban или mute; days: 1/7/30/0 — 0 = навсегда)
+    curl -X POST localhost:8080/api/admin/users/26/punish \
+      -H "Authorization: Bearer ТОКЕН_МОДЕРАТОРА" \
+      -H "Content-Type: application/json" \
+      -d '{"type":"mute","days":1,"reason":"Спам"}'
+
+    # Снять наказание
+    curl -X POST localhost:8080/api/admin/users/26/unpunish \
+      -H "Authorization: Bearer ТОКЕН_МОДЕРАТОРА"
 
 ## Ветки
 
