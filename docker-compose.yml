@@ -12,6 +12,10 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./backend/migrations/000001_init.up.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
       - ./backend/migrations/000002_moderation.up.sql:/docker-entrypoint-initdb.d/02_moderation.sql:ro
+      - ./backend/migrations/000003_clips_social.up.sql:/docker-entrypoint-initdb.d/03_clips.sql:ro
+      - ./backend/migrations/000004_profile.up.sql:/docker-entrypoint-initdb.d/04_profile.sql:ro
+      - ./backend/migrations/000005_news.up.sql:/docker-entrypoint-initdb.d/05_news.sql:ro
+      - ./backend/migrations/000006_punishments.up.sql:/docker-entrypoint-initdb.d/06_punishments.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U spothub -d spothub"]
       interval: 3s
@@ -25,6 +29,8 @@ services:
       JWT_SECRET: dev-secret-change-me
     ports:
       - "8080:8080"
+    volumes:
+      - ./uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
