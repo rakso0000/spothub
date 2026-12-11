@@ -25,12 +25,17 @@ type ModerationHandler struct {
 func pathID(r *http.Request) (int64, bool) { return spotID(r) }
 
 // ActiveUser пропускает только незаблокированных пользователей.
+// Также проверяет мьют (запрет на запись) и сроки наказаний.
 func ActiveUser(db *pgxpool.Pool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var banned bool
+			var banned, muted bool
+			var banUntil, muteUntil *time.Time
+
 			err := db.QueryRow(r.Context(),
-				`SELECT banned FROM users WHERE id = $1`, auth.UserID(r.Context())).Scan(&banned)
+				`SELECT is_banned, is_muted, ban_until, mute_until FROM users WHERE id = $1`,
+				auth.UserID(r.Context())).Scan(&banned, &muted, &banUntil, &muteUntil)
+			
 			if err == pgx.ErrNoRows {
 				writeError(w, http.StatusUnauthorized, "пользователь не найден")
 				return
@@ -39,10 +44,31 @@ func ActiveUser(db *pgxpool.Pool) func(http.Handler) http.Handler {
 				writeError(w, http.StatusInternalServerError, "ошибка сервера")
 				return
 			}
+
+			now := time.Now()
+
+			// Проверка бана
 			if banned {
-				writeError(w, http.StatusForbidden, "аккаунт заблокирован")
-				return
+				if banUntil != nil && banUntil.Before(now) {
+					// Срок истёк — снимаем на лету
+					db.Exec(r.Context(), `UPDATE users SET is_banned = false, ban_until = NULL WHERE id = $1`, auth.UserID(r.Context()))
+				} else {
+					writeError(w, http.StatusForbidden, "аккаунт заблокирован")
+					return
+				}
 			}
+
+			// Проверка мьюта (только на методы, изменяющие данные)
+			if muted && (r.Method == "POST" || r.Method == "PUT" || r.Method == "DELETE" || r.Method == "PATCH") {
+				if muteUntil != nil && muteUntil.Before(now) {
+					// Срок истёк — снимаем на лету
+					db.Exec(r.Context(), `UPDATE users SET is_muted = false, mute_until = NULL WHERE id = $1`, auth.UserID(r.Context()))
+				} else {
+					writeError(w, http.StatusForbidden, "вы временно заглушены (мьют)")
+					return
+				}
+			}
+
 			next.ServeHTTP(w, r)
 		})
 	}
@@ -54,7 +80,7 @@ func RequireModerator(db *pgxpool.Pool) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var ok bool
 			err := db.QueryRow(r.Context(),
-				`SELECT is_moderator AND NOT banned FROM users WHERE id = $1`,
+				`SELECT is_moderator FROM users WHERE id = $1`,
 				auth.UserID(r.Context())).Scan(&ok)
 			if err != nil || !ok {
 				writeError(w, http.StatusForbidden, "нужны права модератора")
@@ -327,64 +353,109 @@ func (h *ModerationHandler) HideMessage(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// POST /api/admin/users/{id}/ban
-func (h *ModerationHandler) Ban(w http.ResponseWriter, r *http.Request) {
+// POST /api/admin/users/{id}/punish
+func (h *ModerationHandler) Punish(w http.ResponseWriter, r *http.Request) {
 	uid, ok := pathID(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "неверный id")
 		return
 	}
+	var req struct {
+		Type   string `json:"type"`   // "ban" или "mute"
+		Reason string `json:"reason"`
+		Days   int    `json:"days"`   // 0 = навсегда
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "неверный JSON")
+		return
+	}
+	if req.Type != "ban" && req.Type != "mute" {
+		writeError(w, http.StatusBadRequest, "тип: ban или mute")
+		return
+	}
+
+	var expiresAt *time.Time
+	if req.Days > 0 {
+		t := time.Now().AddDate(0, 0, req.Days)
+		expiresAt = &t
+	}
+
 	var nick string
-	err := h.DB.QueryRow(r.Context(),
-		`UPDATE users SET banned = true WHERE id = $1 AND NOT is_moderator RETURNING nickname`, uid).Scan(&nick)
+	err := h.DB.QueryRow(r.Context(), `SELECT nickname FROM users WHERE id = $1 AND NOT is_moderator`, uid).Scan(&nick)
 	if err == pgx.ErrNoRows {
 		writeError(w, http.StatusNotFound, "пользователь не найден или это модератор")
 		return
 	}
+
+	// Записываем в историю
+	_, err = h.DB.Exec(r.Context(), `
+		INSERT INTO punishments (user_id, moderator_id, type, reason, expires_at)
+		VALUES ($1, $2, $3, $4, $5)`,
+		uid, auth.UserID(r.Context()), req.Type, req.Reason, expiresAt)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "ошибка сервера")
+		writeError(w, http.StatusInternalServerError, "ошибка записи наказания")
 		return
 	}
 
-	h.Hub.KickUser(uid) // закрываем его WebSocket-соединения
-
-	// Убираем из «Я здесь» и сообщаем комнатам.
-	rows, err := h.DB.Query(r.Context(),
-		`DELETE FROM checkins WHERE user_id = $1 RETURNING spot_id`, uid)
-	if err == nil {
-		var spots []int64
-		for rows.Next() {
-			var sid int64
-			if rows.Scan(&sid) == nil {
-				spots = append(spots, sid)
+	// Обновляем флаги
+	if req.Type == "ban" {
+		_, _ = h.DB.Exec(r.Context(), `UPDATE users SET is_banned=true, ban_until=$1 WHERE id=$2`, expiresAt, uid)
+		h.Hub.KickUser(uid)
+		// Убираем из "Я здесь"
+		rows, _ := h.DB.Query(r.Context(), `DELETE FROM checkins WHERE user_id = $1 RETURNING spot_id`, uid)
+		if rows != nil {
+			defer rows.Close()
+			for rows.Next() {
+				var sid int64
+				if rows.Scan(&sid) == nil {
+					data, _ := json.Marshal(presenceEvent{Type: "checkout", SpotID: sid, UserID: uid, User: nick, TS: time.Now().UTC()})
+					h.Hub.Broadcast(sid, data)
+				}
 			}
 		}
-		rows.Close()
-		for _, sid := range spots {
-			data, _ := json.Marshal(presenceEvent{
-				Type: "checkout", SpotID: sid, UserID: uid, User: nick, TS: time.Now().UTC(),
-			})
-			h.Hub.Broadcast(sid, data)
-		}
+	} else {
+		_, _ = h.DB.Exec(r.Context(), `UPDATE users SET is_muted=true, mute_until=$1 WHERE id=$2`, expiresAt, uid)
 	}
+
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// POST /api/admin/users/{id}/unban
-func (h *ModerationHandler) Unban(w http.ResponseWriter, r *http.Request) {
+// POST /api/admin/users/{id}/unpunish
+func (h *ModerationHandler) Unpunish(w http.ResponseWriter, r *http.Request) {
 	uid, ok := pathID(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "неверный id")
 		return
 	}
-	tag, err := h.DB.Exec(r.Context(), `UPDATE users SET banned = false WHERE id = $1`, uid)
+	
+	// Снимаем активные наказания
+	_, _ = h.DB.Exec(r.Context(), `
+		UPDATE punishments SET lifted_at=NOW(), lifted_by=$1 
+		WHERE user_id=$2 AND lifted_at IS NULL`, auth.UserID(r.Context()), uid)
+	
+	// Сбрасываем флаги
+	_, err := h.DB.Exec(r.Context(), `
+		UPDATE users SET is_banned=false, is_muted=false, ban_until=NULL, mute_until=NULL WHERE id=$1`, uid)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "ошибка сервера")
+		writeError(w, http.StatusInternalServerError, "ошибка")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		writeError(w, http.StatusNotFound, "пользователь не найден")
-		return
-	}
+	
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// RunPunishmentCleanup раз в interval снимает истёкшие наказания.
+func (h *ModerationHandler) RunPunishmentCleanup(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, _ = h.DB.Exec(ctx, `UPDATE users SET is_banned=false, ban_until=NULL WHERE is_banned=true AND ban_until IS NOT NULL AND ban_until < NOW()`)
+			_, _ = h.DB.Exec(ctx, `UPDATE users SET is_muted=false, mute_until=NULL WHERE is_muted=true AND mute_until IS NOT NULL AND mute_until < NOW()`)
+			_, _ = h.DB.Exec(ctx, `UPDATE punishments SET lifted_at=NOW() WHERE lifted_at IS NULL AND expires_at IS NOT NULL AND expires_at < NOW()`)
+		}
+	}
 }

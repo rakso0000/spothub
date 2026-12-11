@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotHub — Настройки</title>
+  <link rel="stylesheet" href="design-system.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="profile-body">
+  <header>
+    <button onclick="location.href='profile.html'" class="sm">← Профиль</button>
+    <div class="logo" style="font-size:18px;margin:0 auto 0 12px;">Spot<i>/</i>Hub</div>
+    <span style="color:var(--text-dim);font-size:13px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;">Настройки</span>
+  </header>
+
+  <main class="settings-main">
+    <form id="settingsForm" class="settings-form">
+      <div class="avatar-upload">
+        <div class="avatar-preview" id="avatarPreview">?</div>
+        <label class="avatar-btn">
+          Загрузить аватар
+          <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" hidden>
+        </label>
+        <p id="avatarStatus"></p>
+      </div>
+
+      <label>Отображаемое имя
+        <input type="text" name="display_name" maxlength="50" placeholder="Как вас зовут">
+      </label>
+      <label>О себе
+        <textarea name="bio" maxlength="160" rows="3" placeholder="До 160 символов"></textarea>
+      </label>
+      <label>Город
+        <input type="text" name="city" placeholder="Москва">
+      </label>
+      <fieldset>
+        <legend>Виды спорта</legend>
+        <label><input type="checkbox" name="sports" value="skate"> Скейт</label>
+        <label><input type="checkbox" name="sports" value="scooter"> Самокат</label>
+        <label><input type="checkbox" name="sports" value="roller"> Ролики</label>
+        <label><input type="checkbox" name="sports" value="bmx"> BMX</label>
+      </fieldset>
+      <label>Уровень
+        <select name="skill_level">
+          <option value="">Не указан</option>
+          <option value="beginner">Новичок</option>
+          <option value="intermediate">Средний</option>
+          <option value="pro">Про</option>
+        </select>
+      </label>
+      <button type="submit" class="pri">Сохранить</button>
+      <p id="saveStatus"></p>
+    </form>
+  </main>
+
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotHub — Профиль</title>
+  <link rel="stylesheet" href="design-system.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="profile-body">
+  <header>
+    <button onclick="location.href='index.html'" class="sm">← На карту</button>
+    <div class="logo" style="font-size:18px;margin:0 auto 0 12px;">Spot<i>/</i>Hub</div>
+    <span id="headerNick" style="color:var(--text-dim);font-size:13px;"></span>
+  </header>
+
+  <main class="profile-main">
+    <section class="profile-card">
+      <div class="profile-avatar" id="avatar">?</div>
+      <h2 id="displayName">—</h2>
+      <p class="profile-nick" id="nickname">@—</p>
+      <p class="profile-bio" id="bio"></p>
+      <p class="profile-meta" id="meta"></p>
+      <div class="profile-sports" id="sports"></div>
+      <a href="settings.html" class="profile-edit-btn" id="editBtn" style="display:none;">⚙ Настройки профиля</a>
+    </section>
+
+    <div class="profile-tabs">
+      <button class="tab-btn active" data-tab="clips">Клипы</button>
+      <button class="tab-btn" data-tab="spots">Споты</button>
+    </div>
+
+    <div class="tab-content" id="tabClips">
+      <div class="clips-grid" id="clipsGrid"></div>
+    </div>
+    <div class="tab-content" id="tabSpots" style="display:none;">
+      <div class="spots-list" id="spotsList"></div>
+    </div>
+
+    <button id="uploadClipBtn" class="upload-clip-btn" style="display:none;">+ Загрузить клип</button>
+
+    <dialog id="uploadDlg" class="upload-dlg">
+      <form id="uploadForm" method="dialog">
+        <h3>Загрузить клип</h3>
+        <label>Видео (mp4, webm, mov, до 200 МБ)
+          <input type="file" name="video" accept="video/*" required>
+        </label>
+        <label>Описание (до 100 символов)
+          <input type="text" name="title" maxlength="100" placeholder="Например: трюк на площади">
+        </label>
+        <label>Спот (необязательно)
+          <select name="spot_id" id="spotSelect">
+            <option value="">— без спота —</option>
+          </select>
+        </label>
+        <div class="dlg-actions">
+          <button type="button" onclick="document.getElementById('uploadDlg').close()">Отмена</button>
+          <button type="submit" class="pri">Загрузить</button>
+        </div>
+        <p id="uploadStatus"></p>
+      </form>
+    </dialog>
+  </main>
+
+  <script src="profile.js"></script>
+</body>
+</html>

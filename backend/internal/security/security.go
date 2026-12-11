@@ -85,3 +85,23 @@ func Headers(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// MaxBodyExcept ограничивает размер тела запроса n байтами,
+// кроме путей из except (например, загрузки видео).
+func MaxBodyExcept(n int64, except ...string) func(http.Handler) http.Handler {
+	skip := make(map[string]bool, len(except))
+	for _, p := range except {
+		skip[p] = true
+	}
+	limited := MaxBody(n)
+	return func(next http.Handler) http.Handler {
+		h := limited(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if skip[r.URL.Path] {
+				next.ServeHTTP(w, r)
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	}
+}

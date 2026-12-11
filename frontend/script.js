@@ -269,3 +269,10 @@ document.getElementById('closeSidebar').addEventListener('click', () => {
 
 document.getElementById('typeFilter').addEventListener('change', renderMarkers);
 document.getElementById('beginnerFilter').addEventListener('change', renderMarkers);
+
+const clipsBtn = document.getElementById('clipsBtn');
+if (clipsBtn) {
+  clipsBtn.addEventListener('click', () => {
+    window.location.href = 'clips.html';
+  });
+}

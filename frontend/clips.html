@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotHub — Клипы</title>
+  <link rel="stylesheet" href="design-system.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="clips-body">
+  <header>
+    <button onclick="location.href='index.html'" class="sm">← На карту</button>
+    <div class="logo" style="font-size:18px;margin:0 auto 0 12px;">Spot<i>/</i>Hub</div>
+    <span style="color:var(--accent);font-weight:800;text-transform:uppercase;font-size:12px;letter-spacing:0.05em;">Клипы</span>
+  </header>
+
+  <main class="clips-main">
+    <div class="clip-feed" id="clipFeed"></div>
+  </main>
+
+  <div id="commentsDlg" class="comments-panel">
+    <div class="comments-header">
+      <h3>Комментарии</h3>
+      <button id="commentsClose" type="button" class="close-btn">×</button>
+    </div>
+    <div id="commentsList" class="comments-list"></div>
+    <form id="commentForm">
+      <input type="text" name="text" placeholder="Написать комментарий..." maxlength="500" required>
+      <button type="submit" class="pri">→</button>
+    </form>
+  </div>
+
+  <script src="clips.js"></script>
+</body>
+</html>

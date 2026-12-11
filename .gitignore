@@ -1,5 +1,9 @@
-.env
-*.exe
-bin/
-.idea/
-.vscode/
+# OS
+.DS_Store
+
+# Пользовательские данные (видео, аватары)
+uploads/
+
+# Прочее
+node_modules/
+*.log

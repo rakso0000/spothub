@@ -1,83 +1,358 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Spot-Hub — Карта мест для катания (Яндекс Карты)</title>
-    <link rel="stylesheet" href="style.css">
-    <!-- Подключаем API Яндекс Карт -->
-    <script src="https://api-maps.yandex.ru/2.1/?apikey=73f05a93-822f-432e-8d6c-6d8497e0fce6&lang=ru_RU" type="text/javascript"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpotHub</title>
+<link rel="stylesheet" href="design-system.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header>
+  <div class="logo">Spot<i>/</i>Hub</div>
+  <select id="sport" aria-label="Вид спорта"><option value="">Все виды</option></select>
+  <button id="clipsBtn" type="button" onclick="window.location.href='clips.html'">Клипы</button>
+  <button type="button" onclick="window.location.href='news.html'">Новости</button>
+  <button id="addBtn" class="pri">+ Спот</button>
+  <button id="adminBtn" hidden>Модерация</button>
+  <span id="userBox"></span>
+</header>
+<main><div id="map"></div><aside id="panel" aria-live="polite"></aside></main>
 
-    <header class="top-bar">
-        <div class="logo">🛹 Spot-Hub</div>
-        <div class="filters">
-            <select id="typeFilter">
-                <option value="all">Все объекты</option>
-                <option value="rail">Перила</option>
-                <option value="stairs">Ступени</option>
-                <option value="bank">Подкат</option>
-                <option value="flat">Флэт (ровный асфальт)</option>
-                <option value="shop">🔧 Магазины запчастей</option>
-            </select>
+<dialog id="authDlg"><form id="authForm">
+  <h3 id="authTitle">Вход</h3>
+  <label id="nickRow" hidden>Ник<input name="nick" minlength="3" maxlength="30"></label>
+  <label>Email<input name="email" type="email" required></label>
+  <label>Пароль (от 8 символов)<input name="pass" type="password" minlength="8" maxlength="72" required></label>
+  <div class="acts"><button class="pri">Войти</button><button type="button" id="authSwitch">Создать аккаунт</button><button type="button" class="cancel">Отмена</button></div>
+</form></dialog>
 
-            <label class="checkbox-label">
-                <input type="checkbox" id="beginnerFilter">
-                Только для новичков
-            </label>
-        </div>
-        <button id="addSpotBtn" class="btn-primary">+ Добавить место</button>
-    </header>
+<dialog id="addDlg"><form id="addForm">
+  <h3>Новый спот</h3>
+  <label>Название<input name="ttl" minlength="3" maxlength="100" required></label>
+  <label>Покрытие, освещение, охрана — что важно знать<textarea name="dsc" rows="3" maxlength="1000"></textarea></label>
+  <div class="checks" id="addSports"></div>
+  <p class="mut">Спот появится на карте после проверки модератором.</p>
+  <div class="acts"><button class="pri">Отправить на проверку</button><button type="button" class="cancel">Отмена</button></div>
+</form></dialog>
 
-    <div id="addModeBanner" class="banner hidden">
-        Кликните в любое место на карте, чтобы поставить точку!
-        <button id="cancelAddBtn">Отмена</button>
+<dialog id="adminDlg">
+  <div id="adminBody"></div>
+  <h3>Блокировка по id пользователя</h3>
+  <div class="row">
+    <input id="uid" type="number" min="1" placeholder="id">
+    <button class="sm" id="banBtn">Бан</button>
+    <button class="sm" id="unbanBtn">Разбан</button>
+  </div>
+  <div class="acts">
+    <a href="profile.html" class="btn">Профиль</a>
+    <button type="button" class="cancel">Закрыть</button>
+  </div>
+
+  <hr style="margin:16px 0;border-color:#333;">
+  <h3>Наказание (бан/мьют)</h3>
+  <div style="display:flex;flex-direction:column;gap:6px;">
+    <label>ID пользователя
+      <input id="pUid" type="number" min="1" placeholder="id">
+    </label>
+    <label>Тип
+      <select id="pType">
+        <option value="ban">Бан (полная блокировка)</option>
+        <option value="mute">Мьют (запрет писать)</option>
+      </select>
+    </label>
+    <label>Срок
+      <select id="pDays">
+        <option value="1">1 день</option>
+        <option value="7">7 дней</option>
+        <option value="30">30 дней</option>
+        <option value="0">Навсегда</option>
+      </select>
+    </label>
+    <label>Причина
+      <input id="pReason" type="text" placeholder="Например: нарушение правил">
+    </label>
+    <div class="acts">
+      <button class="pri" id="pApply">Применить</button>
+      <button id="pLift">Снять</button>
     </div>
+    <p id="pStatus" style="color:var(--accent);font-size:13px;"></p>
+  </div>
+</dialog>
+<div id="toast"></div>
 
-    <div id="map"></div>
+<script>
+// ===== Настройки =====
+const API='http://localhost:8080', WSU='ws://localhost:8080';
+const YKEY=''; // ключ Яндекс.Карт: developer.tech.yandex.ru
+const SPORTS={skate:'Скейт',scooter:'Самокат',roller:'Ролики',bmx:'BMX'};
 
-    <aside id="spotSidebar" class="sidebar hidden">
-        <button id="closeSidebar" class="close-btn">&times;</button>
-        <div id="spotContent"></div>
-    </aside>
+const $=id=>document.getElementById(id);
+const debounce=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+// Безопасная сборка DOM: пользовательский текст идёт только как текстовые узлы
+function h(t,p,...k){const e=document.createElement(t);
+  for(const[a,v]of Object.entries(p||{})){if(a==='on')for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(a in e)e[a]=v;else e.setAttribute(a,v)}
+  e.append(...k.filter(x=>x!=null&&x!==false));return e}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3500)}
+const hhmm=s=>new Date(s).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
 
-    <div id="addModal" class="modal hidden">
-        <div class="modal-content">
-            <h2>Добавить новое место</h2>
-            <form id="newSpotForm">
-                <label>Название места:</label>
-                <input type="text" id="spotTitle" placeholder="Например: Спот у памятника" required>
+let me=JSON.parse(localStorage.getItem('me')||'null'),isMod=false,map,marks=new Map(),addMode=false,addPos=null,authReg=false;
+let cur=null,ws=null,here=new Map(),shown=new Set(),oldest=0;
 
-                <label>Тип препятствия:</label>
-                <select id="spotType">
-                    <option value="rail">Перила</option>
-                    <option value="stairs">Ступени</option>
-                    <option value="bank">Подкат</option>
-                    <option value="flat">Флэт</option>
-                </select>
+// ===== Запросы к API =====
+async function req(m,p,b,quiet){
+  let r;
+  try{r=await fetch(API+p,{method:m,headers:{'Content-Type':'application/json',...(me?{Authorization:'Bearer '+me.token}:{})},body:b?JSON.stringify(b):undefined})}
+  catch{if(!quiet)toast('Нет связи с сервером. Запущен ли бэкенд?');throw new Error('network')}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){
+    const auth=p.startsWith('/api/auth/');
+    if(r.status===401&&me&&!auth)setMe(null);
+    const msg=r.status===429?'Слишком часто. Подождите немного и повторите.':r.status===401&&!auth?'Войдите в аккаунт.':r.status===403?(d.error||'Нет доступа'):(d.error||'Ошибка');
+    if(!quiet)toast(msg);
+    throw Object.assign(new Error(msg),{status:r.status});
+  }
+  return d}
 
-                <label>Подходит для новичков?</label>
-                <select id="spotBeginner">
-                    <option value="yes">Да, отлично для новичков</option>
-                    <option value="medium">Средне (нужен базовый опыт)</option>
-                    <option value="no">Нет, только для опытных</option>
-                </select>
+// ===== Пользователь =====
+function setMe(u){me=u;u?localStorage.setItem('me',JSON.stringify(u)):localStorage.removeItem('me');isMod=false;renderUser();if(u)checkMod();if(cur&&cur.id)openSpot(cur.id)}
+async function checkMod(){try{await req('GET','/api/admin/reports',null,true);isMod=true}catch{isMod=false}$('adminBtn').hidden=!isMod}
+function renderUser(){
+  const b=$('userBox');
+  if(me){
+    const initial = (me.nickname||'?').charAt(0).toUpperCase();
+    const av = me.avatar_url
+      ? h('div',{className:'avatar',style:'width:32px;height:32px;'}, h('img',{src:API+me.avatar_url,alt:''}))
+      : h('div',{className:'avatar',style:'width:32px;height:32px;font-size:14px;'}, initial);
+    const link = h('a',{href:'profile.html',className:'user-chip'}, av, h('span',{className:'user-chip-name'}, '@'+me.nickname));
+    const out = h('button',{className:'sm',on:{click:()=>setMe(null)},title:'Выйти'},'×');
+    b.replaceChildren(link, out);
+  } else {
+    b.replaceChildren(h('button',{className:'pri',on:{click:()=>$('authDlg').showModal()}},'Войти'));
+  }
+  $('adminBtn').hidden=!isMod;
+}
+function needAuth(){toast('Сначала войдите в аккаунт.');$('authDlg').showModal()}
 
-                <label>Описание покрытия и особенностей:</label>
-                <textarea id="spotDesc" rows="3" placeholder="Гладкий бетон, вечером мало людей..." required></textarea>
+$('authSwitch').onclick=()=>{authReg=!authReg;$('nickRow').hidden=!authReg;$('authForm').elements.nick.required=authReg;$('authTitle').textContent=authReg?'Регистрация':'Вход';$('authForm').querySelector('.pri').textContent=authReg?'Создать аккаунт':'Войти';$('authSwitch').textContent=authReg?'Уже есть аккаунт':'Создать аккаунт'};
+$('authForm').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;
+  try{const d=authReg?await req('POST','/api/auth/register',{nickname:f.nick.value,email:f.email.value,password:f.pass.value}):await req('POST','/api/auth/login',{email:f.email.value,password:f.pass.value});
+    $('authDlg').close();e.target.reset();setMe({token:d.token,id:d.id,nickname:d.nickname});toast('Привет, '+d.nickname)}catch{}};
 
-                <label>Прикрепить фото:</label>
-                <input type="file" id="spotPhoto" accept="image/*">
+// ===== Карта и споты =====
+for(const[k,v]of Object.entries(SPORTS)){$('sport').append(h('option',{value:k},v));$('addSports').append(h('label',{},h('input',{type:'checkbox',value:k}),v))}
+$('sport').onchange=loadSpots;
+const sc=document.createElement('script');sc.src='https://api-maps.yandex.ru/2.1/?lang=ru_RU'+(YKEY?'&apikey='+YKEY:'');
+sc.onload=()=>ymaps.ready(initMap);sc.onerror=()=>toast('Не загрузились Яндекс.Карты. Проверьте интернет и ключ.');document.head.append(sc);
 
-                <div class="modal-actions">
-                    <button type="submit" class="btn-primary">Сохранить на карту</button>
-                    <button type="button" id="closeModalBtn" class="btn-secondary">Отмена</button>
-                </div>
-            </form>
-        </div>
-    </div>
+function initMap(){
+  map=new ymaps.Map('map',{center:[55.7295,37.6015],zoom:12,controls:['zoomControl','geolocationControl']});
+  map.events.add('boundschange',debounce(loadSpots,400));
+  map.events.add('click',e=>{if(!addMode)return;addMode=false;$('addBtn').classList.remove('on');addPos=e.get('coords');$('addDlg').showModal()});
+  loadSpots();
+  const urlSpot = new URLSearchParams(location.search).get('spot');
+  if (urlSpot) setTimeout(() => openSpot(parseInt(urlSpot, 10)), 500);
+}
+async function loadSpots(){
+  if(!map)return;
+  // getBounds даёт [[широта,долгота],[широта,долгота]], а API ждёт долготу первой
+  const[[la1,lo1],[la2,lo2]]=map.getBounds();
+  let list;try{list=await req('GET',`/api/spots?bbox=${lo1},${la1},${lo2},${la2}&sport=${$('sport').value}`,null,true)}catch{return toast('Нет связи с сервером. Запущен ли бэкенд?')}
+  const ids=new Set(list.map(s=>s.id));
+  for(const[id,pm]of marks)if(!ids.has(id)){map.geoObjects.remove(pm);marks.delete(id)}
+  for(const s of list)if(!marks.has(s.id)){
+    const pm=new ymaps.Placemark([s.lat,s.lon],
+      {hintContent:s.title},
+      {
+        iconLayout: 'default#imageWithContent',
+        iconImageHref: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#141416" stroke="#D4FF00" stroke-width="3"/><circle cx="20" cy="20" r="6" fill="#D4FF00"/></svg>`),
+        iconImageSize: [40, 40],
+        iconImageOffset: [-20, -20]
+      }
+    );
+    pm.events.add('click',()=>openSpot(s.id));map.geoObjects.add(pm);marks.set(s.id,pm)}}
 
-    <script src="script.js"></script>
+$('addBtn').onclick=()=>{if(!me)return needAuth();addMode=!addMode;$('addBtn').classList.toggle('on',addMode);if(addMode)toast('Кликните по карте, где находится спот.')};
+$('addForm').onsubmit=async e=>{e.preventDefault();const f=e.target,x=f.elements;
+  const sports=[...f.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value);
+  if(!sports.length)return toast('Отметьте хотя бы один вид спорта.');
+  try{await req('POST','/api/spots',{title:x.ttl.value,description:x.dsc.value,lat:addPos[0],lon:addPos[1],sports});$('addDlg').close();f.reset();toast('Спот отправлен на проверку модератору.')}catch{}};
+
+// ===== Карточка спота =====
+function closePanel(){if(ws)ws.close();ws=null;cur=null;$('panel').classList.remove('open')}
+async function openSpot(id){
+  if(ws)ws.close();ws=null;cur={id};const p=$('panel');p.classList.add('open');p.replaceChildren(h('p',{className:'mut'},'Загрузка…'));
+  try{
+    const[s,hr,ms]=await Promise.all([req('GET','/api/spots/'+id),req('GET',`/api/spots/${id}/here`),req('GET',`/api/spots/${id}/messages`)]);
+    if(!cur||cur.id!==id)return;
+    cur=s;here=new Map(hr.map(u=>[u.user_id,u]));shown=new Set();oldest=0;
+    renderPanel(s);[...ms].reverse().forEach(m=>addMsg(m));if(me)connect(id)
+  }catch{closePanel()}}
+
+const ROWS=[['surface','Покрытие'],['lighting','Освещение'],['security','Охрана']];
+function renderRatings(s){
+  $('ratings').replaceChildren(...ROWS.map(([k,t])=>h('div',{className:'rate'},t,h('div',{className:'bar'},h('i',{style:`width:${s[k]?s[k]*20:0}%`})),s[k]?s[k].toFixed(1):'–')),
+    h('p',{className:'mut'},s.rating_count?`Оценок: ${s.rating_count}`:'Пока нет оценок. Оцените первым.'))}
+function renderPanel(s){
+  const sel=n=>h('select',{name:n,'aria-label':n},...[1,2,3,4,5].map(i=>h('option',{value:i,selected:i===3},String(i))));
+  const sels={surface:sel('surface'),lighting:sel('lighting'),security:sel('security')};
+  $('panel').replaceChildren(
+    h('button',{className:'x sm',on:{click:closePanel},'aria-label':'Закрыть'},'×'),
+    h('h2',{},s.title),
+    h('div',{className:'mut'},s.author?'Добавил '+s.author:''),
+    h('div',{className:'tags'},...s.sports.map(x=>h('span',{className:'tag'},SPORTS[x]||x))),
+    h('p',{},s.description||'Описания нет.'),
+    h('h3',{},'Безопасность'),h('div',{id:'ratings'}),
+    h('div',{className:'acts'},...ROWS.map(([k,t])=>h('label',{},t,sels[k])),
+      h('button',{className:'pri',on:{click:async()=>{if(!me)return needAuth();
+        try{await req('PUT',`/api/spots/${s.id}/rating`,{surface:+sels.surface.value,lighting:+sels.lighting.value,security:+sels.security.value});
+          renderRatings(await req('GET','/api/spots/'+s.id));toast('Оценка сохранена')}catch{}}}},'Оценить')),
+    h('h3',{},'Сейчас катают'),h('div',{id:'here'}),h('div',{className:'acts',id:'hereBtns'}),
+    h('h3',{},'Чат спота'),
+    h('button',{className:'sm',id:'more',on:{click:loadOlder}},'Показать ранние сообщения'),
+    h('div',{id:'msgs'}),
+    h('form',{className:'line',on:{submit:e=>{e.preventDefault();const i=e.target.elements.t,v=i.value.trim();if(!v)return;
+      if(!me)return needAuth();if(!ws||!ws.send(v))return toast('Чат подключается, попробуйте ещё раз.');i.value=''}}},
+      h('input',{name:'t',maxLength:500,placeholder:me?'Кто катает сегодня?':'Войдите, чтобы писать',autocomplete:'off'}),h('button',{className:'pri'},'Отправить')),
+    h('div',{className:'acts'},h('button',{className:'sm',on:{click:()=>report('spot',s.id)}},'Пожаловаться на спот')));
+  renderRatings(s);renderHere()}
+
+function renderHere(){
+  const box=$('here');if(!box)return;
+  box.replaceChildren(here.size?h('div',{className:'chips'},...[...here.values()].map(u=>h('span',{className:'chip'},`${u.user} до ${hhmm(u.expires_at)}`))):h('span',{className:'mut'},'Сейчас никого. Будьте первым.'));
+  const mine=me&&here.has(me.id);
+  $('hereBtns').replaceChildren(mine
+    ?h('button',{on:{click:async()=>{try{await req('DELETE',`/api/spots/${cur.id}/checkin`);here.delete(me.id);renderHere()}catch{}}}},'Ушёл')
+    :h('button',{className:'pri',on:{click:async()=>{if(!me)return needAuth();try{const r=await req('POST',`/api/spots/${cur.id}/checkin`);here.set(me.id,{user_id:me.id,user:me.nickname,expires_at:r.expires_at});renderHere()}catch{}}}},'Я здесь'))}
+
+// ===== Чат =====
+function addMsg(m,top){
+  const box=$('msgs');if(!box||shown.has(m.id))return;shown.add(m.id);oldest=oldest?Math.min(oldest,m.id):m.id;
+  const el=h('div',{className:'msg','data-id':m.id},me&&h('button',{className:'fl',title:'Пожаловаться',on:{click:()=>report('message',m.id)}},'⚑'),h('b',{},m.user+' '),h('span',{},m.text),h('span',{className:'mut'},' '+hhmm(m.ts)));
+  if(top)box.prepend(el);else{box.append(el);box.scrollTop=box.scrollHeight}}
+async function loadOlder(){if(!cur||!oldest)return toast('Больше сообщений нет.');
+  try{const ms=await req('GET',`/api/spots/${cur.id}/messages?before=${oldest}`);if(!ms.length)return toast('Больше сообщений нет.');ms.forEach(m=>addMsg(m,true))}catch{}}
+async function report(type,id){const r=prompt('Причина жалобы (от 3 символов)');if(!r)return;
+  try{await req('POST','/api/reports',{target_type:type,target_id:id,reason:r});toast('Жалоба отправлена. Спасибо!')}catch{}}
+
+function connect(id){
+  let w,closed=false,n=0;
+  const open=()=>{w=new WebSocket(`${WSU}/ws/spots/${id}?token=${me.token}`);
+    w.onopen=()=>{if(n>0)refresh(id);n=0};
+    w.onmessage=e=>onEv(JSON.parse(e.data));
+    w.onclose=()=>{if(closed||n>5)return;setTimeout(open,Math.min(1000*2**n++,15000))}};
+  open();
+  ws={send:t=>w.readyState===1&&(w.send(JSON.stringify({type:'message',text:t})),true),close:()=>{closed=true;w.close()}}}
+async function refresh(id){try{const[hr,ms]=await Promise.all([req('GET',`/api/spots/${id}/here`,null,true),req('GET',`/api/spots/${id}/messages`,null,true)]);
+  if(!cur||cur.id!==id)return;here=new Map(hr.map(u=>[u.user_id,u]));renderHere();[...ms].reverse().forEach(m=>addMsg(m))}catch{}}
+function onEv(e){
+  if(e.type==='message')addMsg(e);
+  else if(e.type==='checkin'){here.set(e.user_id,{user_id:e.user_id,user:e.user,expires_at:e.expires_at});renderHere()}
+  else if(e.type==='checkout'){here.delete(e.user_id);renderHere()}
+  else if(e.type==='message_hidden'){const el=document.querySelector(`.msg[data-id="${e.id}"]`);if(el)el.remove()}
+  else if(e.type==='error')toast(e.error)}
+
+// ===== Модерация =====
+const act=(t,f)=>h('button',{className:'sm',on:{click:f}},t);
+const adm=p=>req('POST','/api/admin'+p).then(()=>{toast('Готово');loadAdmin();loadSpots()}).catch(()=>{});
+async function loadAdmin(){
+  const box=$('adminBody');
+  try{const[p,r]=await Promise.all([req('GET','/api/admin/spots/pending'),req('GET','/api/admin/reports')]);
+    box.replaceChildren(h('h3',{},`Споты на проверке (${p.length})`),
+      ...p.map(s=>h('div',{className:'row'},h('span',{},`${s.title} (${s.sports.join(', ')})`),act('Одобрить',()=>adm(`/spots/${s.id}/approve`)),act('Скрыть',()=>adm(`/spots/${s.id}/hide`)))),
+      h('h3',{},`Жалобы (${r.length})`),
+      ...r.map(x=>h('div',{className:'row col'},h('span',{},`${x.target_type==='spot'?'Спот':'Сообщение'}: «${x.preview}». Причина: ${x.reason}. От ${x.reporter}`),
+        h('div',{className:'acts'},act('Скрыть',()=>adm(`/${x.target_type==='spot'?'spots':'messages'}/${x.target_id}/hide`)),
+          x.target_user_id&&act('Забанить автора',()=>adm(`/users/${x.target_user_id}/ban`)),
+          act('Закрыть жалобу',()=>adm(`/reports/${x.id}/resolve`))))))
+  }catch{}}
+$('adminBtn').onclick=()=>{$('adminDlg').showModal();loadAdmin()};
+$('banBtn').onclick=()=>$('uid').value&&adm(`/users/${$('uid').value}/ban`);
+$('unbanBtn').onclick=()=>$('uid').value&&adm(`/users/${$('uid').value}/unban`);
+
+document.querySelectorAll('.cancel').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+if(!['localhost','127.0.0.1'].includes(location.hostname))toast('Откройте страницу через http://localhost:5500: из предпросмотра сервер недоступен.');
+renderUser();if(me)checkMod();
+
+// подгрузка аватара для навбара
+async function loadMeProfile(){
+  if(!me||!me.token)return;
+  try{
+    const p=await req('GET','/api/me',null,true);
+    if(p&&p.avatar_url){me.avatar_url=p.avatar_url;localStorage.setItem('me',JSON.stringify(me));renderUser()}
+  }catch{}
+}
+setTimeout(loadMeProfile,500);
+
+
+
+// ==== Наказания (финальная версия) ====
+document.addEventListener('DOMContentLoaded', function() {
+  const applyBtn = document.getElementById('pApply');
+  const liftBtn = document.getElementById('pLift');
+  const status = document.getElementById('pStatus');
+
+  if (!applyBtn || !liftBtn || !status) {
+    console.warn('Наказания: элементы не найдены');
+    return;
+  }
+
+  applyBtn.addEventListener('click', async function() {
+    const uid = document.getElementById('pUid').value;
+    const type = document.getElementById('pType').value;
+    const days = parseInt(document.getElementById('pDays').value, 10);
+    const reason = document.getElementById('pReason').value;
+
+    if (!uid) { status.textContent = 'Укажите ID'; return; }
+    status.textContent = 'Применение...';
+
+    try {
+      const me = JSON.parse(localStorage.getItem('me') || 'null');
+      if (!me) { status.textContent = 'Войдите как модератор'; return; }
+
+      const res = await fetch('http://localhost:8080/api/admin/users/' + uid + '/punish', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + me.token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ type: type, days: days, reason: reason })
+      });
+
+      const txt = await res.text();
+      if (!res.ok) {
+        let msg = 'HTTP ' + res.status;
+        try { msg = JSON.parse(txt).error || msg; } catch {}
+        throw new Error(msg);
+      }
+      status.textContent = '✅ Применено';
+    } catch (e) {
+      status.textContent = '❌ ' + e.message;
+    }
+  });
+
+  liftBtn.addEventListener('click', async function() {
+    const uid = document.getElementById('pUid').value;
+    if (!uid) { status.textContent = 'Укажите ID'; return; }
+    status.textContent = 'Снятие...';
+
+    try {
+      const me = JSON.parse(localStorage.getItem('me') || 'null');
+      if (!me) { status.textContent = 'Войдите как модератор'; return; }
+
+      const res = await fetch('http://localhost:8080/api/admin/users/' + uid + '/unpunish', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + me.token }
+      });
+
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      status.textContent = '✅ Снято';
+    } catch (e) {
+      status.textContent = '❌ ' + e.message;
+    }
+  });
+});
+
+</script>
 </body>
 </html>

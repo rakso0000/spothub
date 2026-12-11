@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpotHub — Новости</title>
+  <link rel="stylesheet" href="design-system.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="profile-body">
+  <header>
+    <button onclick="location.href='index.html'" class="sm">← На карту</button>
+    <div class="logo" style="font-size:18px;margin:0 auto 0 12px;">Spot<i>/</i>Hub</div>
+    <span style="color:var(--accent);font-weight:800;text-transform:uppercase;font-size:12px;letter-spacing:0.05em;">Новости</span>
+  </header>
+
+  <main class="news-main">
+    <div class="news-list" id="newsList"></div>
+  
+    <div id="newsAdmin" style="display:none;margin-top:24px;">
+      <h3 style="font-family:var(--font-display);text-transform:uppercase;color:var(--accent);">+ Новая новость</h3>
+      <form id="newsForm" class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <label>Заголовок
+          <input type="text" name="title" maxlength="200" required>
+        </label>
+        <label>Текст
+          <textarea name="body" rows="6" maxlength="5000" required></textarea>
+        </label>
+        <button type="submit" class="pri">Опубликовать</button>
+        <p id="newsStatus" style="color:var(--accent);"></p>
+      </form>
+    </div>
+
+  </main>
+
+  <script src="news.js"></script>
+</body>
+</html>

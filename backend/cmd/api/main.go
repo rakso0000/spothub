@@ -41,7 +41,7 @@ func main() {
 		AllowedHeaders: []string{"Authorization", "Content-Type"},
 	}))
 	r.Use(security.Headers)
-	r.Use(security.MaxBody(1 << 20)) // 1 МБ
+	r.Use(security.MaxBodyExcept(1<<20, "/api/clips/upload", "/api/me/avatar"))
 	general := security.NewLimiter(rate.Limit(20), 40)
 	r.Use(general.Middleware)
 
@@ -71,7 +71,20 @@ func main() {
 	r.Get("/api/spots/{id}/here", checkinH.Here)
 	go checkinH.RunCleanup(context.Background(), 30*time.Second)
 
+	clipsH := &handlers.ClipsHandler{DB: pool, MediaDir: "./uploads/videos"}
+	profileH := &handlers.ProfileHandler{DB: pool}
+	newsH := &handlers.NewsHandler{DB: pool}
+	avatarH := &handlers.AvatarHandler{DB: pool, MediaDir: "./uploads/avatars"}
+	r.Get("/api/clips", clipsH.List)
+	r.Get("/api/news", newsH.List)
+	r.Get("/api/clips/{id}/comments", clipsH.Comments)
+	r.Get("/api/users/{nickname}", profileH.GetByNickname)
+	r.Get("/api/users/{nickname}/clips", profileH.UserClips)
+	r.Get("/api/users/{nickname}/spots", profileH.UserSpots)
+	r.Handle("/media/*", http.StripPrefix("/media/", http.FileServer(http.Dir("./uploads"))))
+
 	modH := &handlers.ModerationHandler{DB: pool, Hub: hub}
+	go modH.RunPunishmentCleanup(context.Background(), time.Minute)
 
 	r.Group(func(r chi.Router) {
 		r.Use(auth.Middleware(secret))
@@ -82,6 +95,22 @@ func main() {
 		r.Post("/api/spots/{id}/checkin", checkinH.Checkin)
 		r.Delete("/api/spots/{id}/checkin", checkinH.Checkout)
 		r.Post("/api/reports", modH.Report)
+		r.Post("/api/clips/upload", clipsH.Upload)
+		r.Post("/api/clips/{id}/like", clipsH.Like)
+		r.Delete("/api/clips/{id}/like", clipsH.Unlike)
+		r.Post("/api/clips/{id}/comments", clipsH.AddComment)
+		r.Get("/api/spots/my", clipsH.MySpots)
+		r.Get("/api/me", profileH.GetMe)
+		r.Patch("/api/me", profileH.UpdateMe)
+		r.Post("/api/me/avatar", avatarH.Upload)
+
+		// Новости (только модератор)
+		r.Group(func(r chi.Router) {
+			r.Use(handlers.RequireModerator(pool))
+			r.Post("/api/news", newsH.Create)
+			r.Patch("/api/news/{id}", newsH.Update)
+			r.Delete("/api/news/{id}", newsH.Delete)
+		})
 
 		r.Route("/api/admin", func(r chi.Router) {
 			r.Use(handlers.RequireModerator(pool))
@@ -91,8 +120,8 @@ func main() {
 			r.Post("/spots/{id}/approve", modH.ApproveSpot)
 			r.Post("/spots/{id}/hide", modH.HideSpot)
 			r.Post("/messages/{id}/hide", modH.HideMessage)
-			r.Post("/users/{id}/ban", modH.Ban)
-			r.Post("/users/{id}/unban", modH.Unban)
+			r.Post("/users/{id}/punish", modH.Punish)
+			r.Post("/users/{id}/unpunish", modH.Unpunish)
 		})
 	})
 
