@@ -5,7 +5,7 @@
 ## Структура
 
 - `backend/` — API на Go (chi, PostgreSQL + PostGIS, WebSocket)
-- `frontend/` — клиент (HTML, CSS, JS, Яндекс.Карты)
+- `frontend/` — клиент (HTML, CSS, JS, Яндекс.Карты) — **все страницы сайта**
 - `docs/` — документация API (`api.md`, `websocket.md`)
 - `uploads/` — видео клипов и аватары (не в Git)
 
@@ -13,11 +13,11 @@
 
 Нужен только Docker (запущенный Docker Desktop).
 
-**Сначала перейдите в корень проекта** (там, где лежит `docker-compose.yml`):
+**Шаг 1.** Перейдите в корень проекта (там, где лежит `docker-compose.yml`):
 
     cd spothub   # или полный путь, например: cd ~/Downloads/spothub
 
-Затем запустите:
+**Шаг 2.** Запустите контейнеры:
 
     docker compose up -d --build
     curl localhost:8080/health
@@ -28,14 +28,25 @@
 
 ## Запуск фронтенда
 
-**Важно:** сервер нужно запускать из папки `frontend/` (внутри корня проекта), иначе браузер покажет список файлов вместо сайта.
+**Важно:** сервер нужно запускать **из папки `frontend/`**. Если запустить из корня проекта, браузер покажет «Directory listing» или 404 на страницах (`news.html`, `clips.html` и т.д.), потому что все HTML-файлы лежат в `frontend/`.
+
+**Шаг 1.** Перейдите в папку `frontend/`:
 
     cd frontend
+
+**Шаг 2.** Запустите локальный сервер:
+
     python3 -m http.server 5501
 
-Затем откройте в браузере **`http://localhost:5501/index.html`** (именно с `index.html`, а не просто `http://localhost:5501/`).
+**Шаг 3.** Откройте в браузере:
 
-> Если порт 5501 занят, возьмите другой: `python3 -m http.server 5502` (и открывайте `http://localhost:5502/index.html`). Найти и убить процесс на порту: `lsof -i :5501` → `kill -9 <PID>`.
+    http://localhost:5501/index.html
+
+> ⚠️ Именно с `index.html`, а не просто `http://localhost:5501/`.
+>
+> Если порт 5501 занят, возьмите другой: `python3 -m http.server 5502` (и открывайте `http://localhost:5502/index.html`).
+>
+> Найти и убить процесс на порту: `lsof -i :5501` → `kill -9 <PID>`.
 
 ## Тестовые аккаунты
 
