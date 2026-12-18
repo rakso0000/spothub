@@ -1061,3 +1061,27 @@ header button.pri {
   border-top: 1px dashed var(--border);
   padding-top: 12px;
 }
+
+/* ===== Маркеры MapLibre (стрит) ===== */
+.map-pin {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #141416;
+  border: 3px solid #D4FF00;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px rgba(212,255,0,0.25);
+  transition: transform 0.15s;
+}
+.map-pin span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #D4FF00;
+}
+.map-pin:hover {
+  transform: scale(1.15);
+}
