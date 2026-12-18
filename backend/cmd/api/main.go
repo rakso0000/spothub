@@ -35,6 +35,11 @@ func main() {
 	}
 
 	r := chi.NewRouter()
+
+	// WebSocket — до middleware, чтобы не ломать Hijacker
+	secret := []byte(cfg.JWTSecret)
+	hub := ws.NewHub()
+	chatH := &handlers.ChatHandler{DB: pool, Hub: hub, Secret: secret}
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: cfg.CORSOrigins,
 		AllowedMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
@@ -45,6 +50,10 @@ func main() {
 	general := security.NewLimiter(rate.Limit(20), 40)
 	r.Use(general.Middleware)
 
+	wsRouter := chi.NewRouter()
+	wsRouter.Get("/spots/{id}", chatH.Serve)
+	r.Mount("/ws", wsRouter)
+
 	// Жёсткий лимит на регистрацию и логин: 5 подряд, потом 1 в 12 секунд.
 	authLimiter := security.NewLimiter(rate.Every(12*time.Second), 5)
 
@@ -52,8 +61,6 @@ func main() {
 		w.Write([]byte("ok"))
 	})
 
-	secret := []byte(cfg.JWTSecret)
-	hub := ws.NewHub()
 
 	authH := &handlers.AuthHandler{DB: pool, Secret: secret}
 	r.With(authLimiter.Middleware).Post("/api/auth/register", authH.Register)
@@ -63,9 +70,7 @@ func main() {
 	r.Get("/api/spots", spotsH.List)
 	r.Get("/api/spots/{id}", spotsH.Get)
 
-	chatH := &handlers.ChatHandler{DB: pool, Hub: hub, Secret: secret}
 	r.Get("/api/spots/{id}/messages", chatH.History)
-	r.Get("/ws/spots/{id}", chatH.Serve) // токен проверяется внутри, из ?token=
 
 	checkinH := &handlers.CheckinHandler{DB: pool, Hub: hub}
 	r.Get("/api/spots/{id}/here", checkinH.Here)

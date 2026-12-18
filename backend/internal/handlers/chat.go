@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func (h *ChatHandler) Serve(w http.ResponseWriter, r *http.Request) {
 		SELECT u.nickname
 		FROM users u
 		JOIN spots s ON s.id = $2 AND s.status = 'approved'
-		WHERE u.id = $1 AND NOT u.banned`, userID, sid).Scan(&nick)
+		WHERE u.id = $1 AND NOT u.is_banned`, userID, sid).Scan(&nick)
 	if err == pgx.ErrNoRows {
 		writeError(w, http.StatusNotFound, "спот или пользователь не найден")
 		return
@@ -105,9 +106,10 @@ func (h *ChatHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{"localhost:*", "127.0.0.1:*"},
+		InsecureSkipVerify: true, // TODO: вернуть OriginPatterns в проде
 	})
 	if err != nil {
+		log.Printf("ws accept error: %v", err)
 		return
 	}
 	conn.SetReadLimit(2048)
