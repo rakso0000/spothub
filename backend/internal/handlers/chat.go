@@ -106,7 +106,7 @@ func (h *ChatHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		InsecureSkipVerify: true, // TODO: вернуть OriginPatterns в проде
+		OriginPatterns: []string{"localhost:5501", "127.0.0.1:5501", "localhost:5500", "127.0.0.1:5500"},
 	})
 	if err != nil {
 		log.Printf("ws accept error: %v", err)
