@@ -148,14 +148,15 @@ for(const[k,v]of Object.entries(SPORTS)){$('sport').append(h('option',{value:k},
 $('sport').onchange=loadSpots;
 
 function initMap(){
+  maplibregl.setMaxParallelImageRequests(6);
   map = new maplibregl.Map({
     container: 'map',
-    style: 'https://tiles.openfreemap.org/styles/liberty',
+    style: 'https://tiles.openfreemap.org/styles/positron',
     center: [37.6015, 55.7295],
     zoom: 12,
     minZoom: 2,
     maxZoom: 18,
-    attributionControl: false
+    attributionControl: true
   });
   map.addControl(new maplibregl.NavigationControl(), 'top-left');
   map.addControl(new maplibregl.GeolocateControl({positionOptions:{enableHighAccuracy:true},trackUserLocation:false}), 'top-left');
