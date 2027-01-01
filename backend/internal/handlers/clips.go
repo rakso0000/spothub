@@ -57,7 +57,10 @@ func (h *ClipsHandler) List(w http.ResponseWriter, r *http.Request) {
 		JOIN users u ON u.id = c.user_id
 		LEFT JOIN spots s ON s.id = c.spot_id
 		WHERE c.status = 'approved'
-		ORDER BY c.created_at DESC
+		ORDER BY (
+			(SELECT count(*) FROM clip_likes WHERE clip_id = c.id) * 3
+			+ (SELECT count(*) FROM clip_comments WHERE clip_id = c.id) * 2
+		) DESC, c.created_at DESC
 		LIMIT 100`, uid)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "ошибка запроса")
@@ -301,4 +304,41 @@ func (h *ClipsHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
+}
+
+// DELETE /api/clips/{id}
+func (h *ClipsHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "неверный id")
+		return
+	}
+	var ownerID int64
+	var videoURL string
+	err = h.DB.QueryRow(r.Context(), `SELECT user_id, video_url FROM clips WHERE id=$1`, id).Scan(&ownerID, &videoURL)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "клип не найден")
+		return
+	}
+	uid := auth.UserID(r.Context())
+	if ownerID != uid {
+		// проверяем модератора
+		var isMod bool
+		_ = h.DB.QueryRow(r.Context(), `SELECT is_moderator FROM users WHERE id=$1`, uid).Scan(&isMod)
+		if !isMod {
+			writeError(w, http.StatusForbidden, "нет доступа")
+			return
+		}
+	}
+	_, err = h.DB.Exec(r.Context(), `DELETE FROM clips WHERE id=$1`, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "ошибка удаления")
+		return
+	}
+	// удаляем файл, если он в /media/videos/
+	if len(videoURL) > len("/media/videos/") && videoURL[:len("/media/videos/")] == "/media/videos/" {
+		name := videoURL[len("/media/videos/"):]
+		_ = os.Remove(filepath.Join(h.MediaDir, name))
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

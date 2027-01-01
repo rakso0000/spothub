@@ -1,6 +1,10 @@
 package handlers
 
 import (
+	"github.com/go-chi/chi/v5"
+	"strconv"
+	"path/filepath"
+	"os"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -458,4 +462,38 @@ func (h *ModerationHandler) RunPunishmentCleanup(ctx context.Context, interval t
 			_, _ = h.DB.Exec(ctx, `UPDATE punishments SET lifted_at=NOW() WHERE lifted_at IS NULL AND expires_at IS NOT NULL AND expires_at < NOW()`)
 		}
 	}
+}
+
+// DELETE /api/admin/spots/{id}
+func (h *ModerationHandler) DeleteSpot(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "неверный id")
+		return
+	}
+	// Собираем url фото, чтобы удалить файлы
+	rows, _ := h.DB.Query(r.Context(), `SELECT url FROM spot_photos WHERE spot_id=$1`, id)
+	var urls []string
+	if rows != nil {
+		for rows.Next() {
+			var u string
+			if rows.Scan(&u) == nil {
+				urls = append(urls, u)
+			}
+		}
+		rows.Close()
+	}
+	_, err = h.DB.Exec(r.Context(), `DELETE FROM spots WHERE id=$1`, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "ошибка удаления")
+		return
+	}
+	// Удаляем файлы фото (если они в uploads/spots)
+	for _, u := range urls {
+		if len(u) > len("/media/spots/") && u[:len("/media/spots/")] == "/media/spots/" {
+			name := u[len("/media/spots/"):]
+			_ = os.Remove(filepath.Join("./uploads/spots", name))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
