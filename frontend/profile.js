@@ -71,11 +71,46 @@ async function loadClips(nickname) {
       grid.innerHTML = '<p class="empty">Пока нет клипов</p>';
       return;
     }
+
+    // определяем, свой ли профиль
+    let myNick = null;
+    try { myNick = JSON.parse(localStorage.getItem('me') || 'null')?.nickname; } catch {}
+    const isOwner = myNick && myNick === nickname;
+
     grid.innerHTML = clips.map(c => `
-      <div class="clip-thumb">
+      <div class="clip-thumb" data-clip-id="${c.id}">
         <video src="${API}${c.video_url}" preload="metadata" muted></video>
+        <button class="clip-delete-btn" data-id="${c.id}" type="button">Удалить</button>
       </div>
     `).join('');
+
+    // Делегирование: клик по клипу — переход, кнопка удаления — удалить
+    grid.querySelectorAll('[data-clip-id]').forEach(el => {
+      const id = el.getAttribute('data-clip-id');
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('.clip-delete-btn')) return;
+        location.href = `clips.html?clip=${id}`;
+      });
+    });
+    grid.querySelectorAll('.clip-delete-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id');
+        if (!confirm('Удалить клип?')) return;
+        const token = JSON.parse(localStorage.getItem('me') || 'null')?.token;
+        if (!token) return;
+        const r = await fetch(`${API}/api/clips/${id}`, {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        if (r.ok) {
+          btn.closest('[data-clip-id]')?.remove();
+          if (typeof toast === 'function') toast('Клип удалён');
+        } else {
+          if (typeof toast === 'function') toast('Не удалось удалить');
+        }
+      });
+    });
   } catch (e) {
     console.error(e);
   }

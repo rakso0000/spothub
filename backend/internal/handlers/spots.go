@@ -76,6 +76,11 @@ func (h *SpotsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		RETURNING id`,
 		auth.UserID(r.Context()), req.Title, req.Description, req.Lon, req.Lat, req.Sports).Scan(&id)
 	if err != nil {
+		if strings.Contains(err.Error(), "23505") || strings.Contains(err.Error(), "spots_title_unique_idx") {
+			writeError(w, http.StatusConflict, "спот с таким названием уже есть")
+			return
+		}
+
 		writeError(w, http.StatusInternalServerError, "не удалось создать спот")
 		return
 	}
@@ -99,7 +104,8 @@ func (h *SpotsHandler) List(w http.ResponseWriter, r *http.Request) {
 		b[i] = v
 	}
 	if b[0] >= b[2] || b[1] >= b[3] {
-		writeError(w, http.StatusBadRequest, "bbox: сначала юго-запад, потом северо-восток")
+		// Вывернутый/нулевой bbox (например, при зацикливании Яндекс.Карт) — пустой результат
+		writeJSON(w, http.StatusOK, []Spot{})
 		return
 	}
 
@@ -114,7 +120,7 @@ func (h *SpotsHandler) List(w http.ResponseWriter, r *http.Request) {
 		       ST_Y(location::geometry), ST_X(location::geometry), sports
 		FROM spots
 		WHERE status = 'approved'
-		  AND ST_Intersects(location, ST_MakeEnvelope($1,$2,$3,$4,4326)::geography)
+		  AND ST_Intersects(location::geometry, ST_MakeEnvelope($1,$2,$3,$4,4326))
 		  AND ($5 = '' OR $5 = ANY(sports))
 		LIMIT 500`, b[0], b[1], b[2], b[3], sport)
 	if err != nil {

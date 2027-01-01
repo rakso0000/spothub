@@ -7,3 +7,7 @@ uploads/
 # Прочее
 node_modules/
 *.log
+
+# backups
+*.bak*
+*.myfix*

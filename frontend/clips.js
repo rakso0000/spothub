@@ -41,6 +41,39 @@ async function loadClips() {
     feed.innerHTML = clips.map(c => renderClip(c)).join('');
     initClipAutoplay();
     bindClipActions();
+
+    // ===== Прокрутка к клипу по ?clip=ID =====
+    const _urlClip = new URLSearchParams(location.search).get('clip');
+    if (_urlClip) {
+      const _scrollToClip = () => {
+        const el = document.querySelector(`[data-clip-id="${_urlClip}"]`);
+        const feed = document.getElementById('clipFeed');
+        if (!el || !feed) return false;
+        const elRect = el.getBoundingClientRect();
+        const feedRect = feed.getBoundingClientRect();
+        const target = feed.scrollTop + (elRect.top - feedRect.top) - feed.clientHeight / 2 + el.clientHeight / 2;
+        feed.scrollTo({ top: target, behavior: 'smooth' });
+        el.classList.add('clip-highlight');
+        setTimeout(() => el.classList.remove('clip-highlight'), 2500);
+        return true;
+      };
+      // несколько попыток, чтобы перекрыть перерисовку/наблюдатели
+      let _attempt = 0;
+      const _tryScroll = () => {
+        if (_scrollToClip()) {
+          // повторим ещё раз через 500мс на случай сброса
+          setTimeout(_scrollToClip, 500);
+        } else if (_attempt < 30) {
+          _attempt++;
+          setTimeout(_tryScroll, 100);
+        }
+      };
+      _tryScroll();
+    }
+
+
+    
+    
   } catch (e) {
     console.error('Ошибка загрузки клипов', e);
     feed.innerHTML = '<div class="clip-empty">Ошибка: ' + e.message + '</div>';
@@ -333,3 +366,38 @@ document.getElementById('commentsClose').addEventListener('click', () => {
 });
 
 document.addEventListener('DOMContentLoaded', loadClips);
+
+// ===== Переход к клипу по ?clip=ID =====
+function jumpToClip() {
+  const urlClip = new URLSearchParams(location.search).get('clip');
+  if (!urlClip) return;
+
+  let attempts = 0;
+
+  const tryScroll = () => {
+    const el = document.querySelector(`[data-clip-id="${urlClip}"]`) || document.getElementById(`clip-${urlClip}`);
+    if (!el) {
+      if (attempts < 30) {
+        attempts++;
+        setTimeout(tryScroll, 100);
+      }
+      return;
+    }
+
+    // Явный скролл контейнера/страницы
+    const feed = document.getElementById('clipFeed');
+    if (feed && feed.scrollHeight > feed.clientHeight + 10) {
+      feed.scrollTo({ top: el.offsetTop - feed.clientHeight / 2, behavior: 'smooth' });
+    } else {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    el.classList.add('clip-highlight');
+    setTimeout(() => el.classList.remove('clip-highlight'), 2500);
+  };
+
+  tryScroll();
+}
+
+
+

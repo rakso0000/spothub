@@ -62,6 +62,11 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO users (nickname, email, password_hash) VALUES ($1,$2,$3) RETURNING id`,
 		req.Nickname, req.Email, string(hash)).Scan(&id)
 	if err != nil {
+		if strings.Contains(err.Error(), "23505") {
+			writeError(w, http.StatusConflict, "ник или email уже заняты")
+			return
+		}
+
 		writeError(w, http.StatusConflict, "ник или email уже заняты")
 		return
 	}

@@ -69,6 +69,8 @@ func main() {
 	spotsH := &handlers.SpotsHandler{DB: pool}
 	r.Get("/api/spots", spotsH.List)
 	r.Get("/api/spots/{id}", spotsH.Get)
+	photosH := &handlers.PhotoHandler{DB: pool, MediaDir: "./uploads/spots"}
+	r.Get("/api/spots/{id}/photos", photosH.List)
 
 	r.Get("/api/spots/{id}/messages", chatH.History)
 
@@ -97,10 +99,12 @@ func main() {
 
 		r.With(handlers.LimitSpotCreation(pool, 10)).Post("/api/spots", spotsH.Create)
 		r.Put("/api/spots/{id}/rating", spotsH.Rate)
+		r.Post("/api/spots/{id}/photos", photosH.Upload)
 		r.Post("/api/spots/{id}/checkin", checkinH.Checkin)
 		r.Delete("/api/spots/{id}/checkin", checkinH.Checkout)
 		r.Post("/api/reports", modH.Report)
 		r.Post("/api/clips/upload", clipsH.Upload)
+		r.Delete("/api/clips/{id}", clipsH.Delete)
 		r.Post("/api/clips/{id}/like", clipsH.Like)
 		r.Delete("/api/clips/{id}/like", clipsH.Unlike)
 		r.Post("/api/clips/{id}/comments", clipsH.AddComment)
@@ -122,8 +126,14 @@ func main() {
 			r.Get("/reports", modH.ListReports)
 			r.Post("/reports/{id}/resolve", modH.ResolveReport)
 			r.Get("/spots/pending", modH.PendingSpots)
+
+			r.Get("/photos/pending", photosH.Pending)
+			r.Post("/photos/{id}/approve", photosH.Approve)
+			r.Post("/photos/{id}/reject", photosH.Reject)
+			r.Delete("/photos/{id}", photosH.Delete)
 			r.Post("/spots/{id}/approve", modH.ApproveSpot)
 			r.Post("/spots/{id}/hide", modH.HideSpot)
+			r.Delete("/spots/{id}", modH.DeleteSpot)
 			r.Post("/messages/{id}/hide", modH.HideMessage)
 			r.Post("/users/{id}/punish", modH.Punish)
 			r.Post("/users/{id}/unpunish", modH.Unpunish)
